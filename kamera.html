@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scan LJK Kamera → Google Sheet</title>
+<style>
+  :root { --bg:#f4f6fa; --kartu:#fff; --teks:#1b2330; --redup:#5b6678; --garis:#d9dfe9; --aksen:#2563eb; --bahaya:#b91c1c; --ok:#15803d; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#10151d; --kartu:#18202b; --teks:#e8edf5; --redup:#9aa6b8; --garis:#2b3647; --aksen:#6ea0ff; --bahaya:#ff8a8a; --ok:#6fdc9a; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--teks); font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  header { display:flex; align-items:center; gap:10px; padding:10px 14px; background:var(--kartu); border-bottom:1px solid var(--garis); position:sticky; top:0; z-index:5; flex-wrap:wrap; }
+  header h1 { font-size:17px; margin:0; flex:1; }
+  header a { color:var(--aksen); font-size:13px; }
+  main { max-width:760px; margin:0 auto; padding:12px; }
+  .kotak { background:var(--kartu); border:1px solid var(--garis); border-radius:12px; padding:12px; margin-bottom:12px; }
+  button { font:inherit; padding:9px 14px; border-radius:8px; border:1px solid var(--aksen); background:var(--aksen); color:#fff; cursor:pointer; }
+  button.sekunder { background:transparent; color:var(--aksen); }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  input[type=text], input[type=number] { width:100%; padding:8px 10px; border:1px solid var(--garis); border-radius:8px; background:var(--bg); color:var(--teks); font:inherit; }
+  input.mono { font-family:ui-monospace,Menlo,Consolas,monospace; letter-spacing:1px; }
+  label { display:block; font-size:13px; color:var(--redup); margin:8px 0; }
+  label > input { margin-top:3px; }
+  .baris { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  #videoWrap { position:relative; background:#000; border-radius:10px; overflow:hidden; }
+  video { width:100%; max-height:58vh; object-fit:contain; display:block; }
+  .bingkai { position:absolute; inset:6%; border:2px dashed rgba(255,255,255,.7); border-radius:8px; pointer-events:none; }
+  .progres { height:8px; background:var(--garis); border-radius:6px; overflow:hidden; margin:8px 0 4px; }
+  .progres > div { height:100%; width:0; background:var(--ok); transition:width .2s; }
+  #status { font-size:14px; color:var(--redup); min-height:1.4em; }
+  .info { font-size:13px; margin:6px 0 0; } .ok { color:var(--ok); } .bad { color:var(--bahaya); }
+  .pratinjau { width:100%; height:auto; border:1px solid var(--garis); border-radius:8px; background:#fff; }
+  .chips { display:flex; flex-wrap:wrap; gap:4px; margin:8px 0; }
+  .chip { font:12px ui-monospace,Menlo,Consolas,monospace; padding:2px 6px; border-radius:6px; background:var(--bg); border:1px solid var(--garis); }
+  .chip.ganda { background:#fbbf24; color:#1b2330; border-color:#d97706; }
+  .daftar-item { display:flex; align-items:center; gap:8px; padding:8px 0; border-bottom:1px solid var(--garis); }
+  .daftar-item:last-child { border-bottom:none; }
+  .daftar-item .nm { flex:1; word-break:break-word; }
+  .daftar-item small { color:var(--redup); display:block; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Scan LJK Kamera</h1>
+  <a href="index.html">Pengaturan &amp; unggah berkas</a>
+</header>
+
+<main>
+  <section class="kotak">
+    <div class="baris">
+      <label style="flex:1;margin:0">Jumlah siswa yang harus di-scan
+        <input id="inTarget" type="number" min="1" max="500" value="30">
+      </label>
+      <div><strong id="hitung">0 / 30</strong><br><small id="sisa" style="color:var(--redup)"></small></div>
+    </div>
+  </section>
+
+  <section class="kotak" id="panelKamera">
+    <div id="videoWrap" hidden>
+      <video id="video" playsinline muted></video>
+      <div class="bingkai"></div>
+    </div>
+    <div class="baris" style="margin-top:8px">
+      <button id="btnKamera" type="button">Mulai kamera</button>
+      <button id="btnStop" type="button" class="sekunder" hidden>Matikan kamera</button>
+    </div>
+    <div class="progres"><div id="bar"></div></div>
+    <div><strong id="terbaca">0/40</strong> <span id="status">Kamera belum aktif.</span></div>
+    <p id="infoKamera" class="info"></p>
+  </section>
+
+  <section class="kotak" id="panelKonfirmasi" hidden>
+    <strong>LJK terkunci — cek dulu, cocok?</strong>
+    <canvas id="pratinjau" class="pratinjau"></canvas>
+    <label>Nama <input id="inNama" type="text"></label>
+    <label>Kelas <input id="inKelas" type="text"></label>
+    <label>Jawaban (A–E, spasi = kosong) <input id="inJaw" type="text" maxlength="40" class="mono"></label>
+    <div id="chips" class="chips"></div>
+    <div id="peringatan" class="info bad"></div>
+    <div class="baris" style="margin-top:8px">
+      <button id="btnCocok" type="button">Cocok — masukkan</button>
+      <button id="btnUlang" type="button" class="sekunder">Scan ulang</button>
+    </div>
+  </section>
+
+  <section class="kotak">
+    <strong>Sudah di-scan</strong>
+    <div id="daftar"></div>
+    <p id="kosong" class="info" style="color:var(--redup)">Belum ada.</p>
+    <div class="baris" style="margin-top:10px">
+      <button id="btnKirim" type="button" disabled>Masukkan ke Sheet</button>
+      <button id="btnReset" type="button" class="sekunder">Sesi baru</button>
+    </div>
+    <p id="infoKirim" class="info"></p>
+  </section>
+</main>
+
+<script src="ljk-core.js"></script>
+<script src="kamera.js"></script>
+</body>
+</html>
